@@ -266,17 +266,27 @@ def _create_avd_manual(avd_name):
         # 紧张，6GB 分区 + 镜像 + 快照有爆盘风险。macOS 本地磁盘宽裕
         # 维持 6GB（多留 App 数据余量）
         f.write(f"disk.dataPartition.size={'2147483648' if not _IS_MAC else '6442450944'}\n")
-    # 31.3.10 的 qemu 会按 feature VirtioSndCard 追加 `-soundhw virtio-snd-pci`；
-    # arm64 ranchu 无 PCI 总线，导致 "PCI bus not available for virtio-snd-pci"。
-    # 在用户 advancedFeatures.ini 关闭该 feature，配合 target=android-25（apiLevel<26）
-    # 让 buildSoundhwParam 返回空串，彻底不追加 -soundhw。
+    # Linux x86_64 宿主跑 arm64 镜像时，qemu 用无 PCI 总线的 ranchu 机型；
+    # emulator 31.3.10 的 main glue 却会按 feature 追加若干 *-pci 设备
+    # （virtio-snd-pci / virtio-serial-pci / virtio-input-*-pci / virtio-wifi-pci /
+    # virtio-vsock-pci）。关闭这些 user feature 避免 "No 'PCI' bus found"。
+    # 另外 target=android-25（apiLevel<26）让 buildSoundhwParam 返回空串。
     if not _IS_MAC and not _IS_X86_IMAGE:
         feat_ini = os.path.join(os.path.expanduser("~"), ".android", "advancedFeatures.ini")
         os.makedirs(os.path.dirname(feat_ini), exist_ok=True)
         old = open(feat_ini, "r", encoding="utf-8").read() if os.path.exists(feat_ini) else ""
-        if "VirtioSndCard" not in old:
+        wanted = [
+            "VirtioSndCard = off",
+            "VirtioInput = off",
+            "VirtconsoleLogcat = off",
+            "VirtioWifi = off",
+            "VirtioVsockPipe = off",
+            "VirtioGpuNativeSync = off",
+        ]
+        add = [ln for ln in wanted if ln.split("=")[0].strip() not in old]
+        if add:
             with open(feat_ini, "a", encoding="utf-8") as f:
-                f.write("VirtioSndCard = off\n")
+                f.write("\n".join(add) + "\n")
     print(f"[+] 已创建 AVD: {avd_name}")
 
 
