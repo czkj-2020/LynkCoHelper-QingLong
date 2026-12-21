@@ -282,6 +282,8 @@ def _create_avd_manual(avd_name):
             "VirtioWifi = off",
             "VirtioVsockPipe = off",
             "VirtioGpuNativeSync = off",
+            "BluetoothEmulation = off",
+            "ModemSimulator = off",
         ]
         add = [ln for ln in wanted if ln.split("=")[0].strip() not in old]
         if add:
