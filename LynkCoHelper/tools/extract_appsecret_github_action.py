@@ -233,7 +233,7 @@ def _create_avd_manual(avd_name):
     # Linux + arm64 镜像才需要谎报 target（跨架构检查）；x86_64 镜像是
     # 同架构，保持真实 target
     _fake_target = (not _IS_MAC) and (not _IS_X86_IMAGE)
-    target_api = "27" if _fake_target else _API
+    target_api = "25" if _fake_target else _API
     with open(os.path.join(avd_home, f"{avd_name}.ini"), "w", encoding="utf-8") as f:
         f.write("avd.ini.encoding=UTF-8\n")
         f.write(f"path={avd_dir}\n")
@@ -266,6 +266,17 @@ def _create_avd_manual(avd_name):
         # 紧张，6GB 分区 + 镜像 + 快照有爆盘风险。macOS 本地磁盘宽裕
         # 维持 6GB（多留 App 数据余量）
         f.write(f"disk.dataPartition.size={'2147483648' if not _IS_MAC else '6442450944'}\n")
+    # 31.3.10 的 qemu 会按 feature VirtioSndCard 追加 `-soundhw virtio-snd-pci`；
+    # arm64 ranchu 无 PCI 总线，导致 "PCI bus not available for virtio-snd-pci"。
+    # 在用户 advancedFeatures.ini 关闭该 feature，配合 target=android-25（apiLevel<26）
+    # 让 buildSoundhwParam 返回空串，彻底不追加 -soundhw。
+    if not _IS_MAC and not _IS_X86_IMAGE:
+        feat_ini = os.path.join(os.path.expanduser("~"), ".android", "advancedFeatures.ini")
+        os.makedirs(os.path.dirname(feat_ini), exist_ok=True)
+        old = open(feat_ini, "r", encoding="utf-8").read() if os.path.exists(feat_ini) else ""
+        if "VirtioSndCard" not in old:
+            with open(feat_ini, "a", encoding="utf-8") as f:
+                f.write("VirtioSndCard = off\n")
     print(f"[+] 已创建 AVD: {avd_name}")
 
 
@@ -300,36 +311,6 @@ def _emu_supports_arm64_guests(emu):
                                   "qemu-system-aarch64*"))
     return bool(hits)
 
-
-def _strip_virtio_snd_soundhw(sdk_root):
-    """arm64 ranchu 无 PCI 总线：31.3.10 会无条件给 qemu 传
-    `-soundhw virtio-snd-pci`，导致 "PCI bus not available for virtio-snd-pci"
-    崩溃。这里把 qemu 二进制改名 .real，并用 wrapper 过滤该参数（含其值）。"""
-    qdir = os.path.join(sdk_root, "emulator", "qemu", "linux-x86_64")
-    if not os.path.isdir(qdir):
-        return
-    script_tpl = (
-        "#!/usr/bin/env bash\n"
-        "echo \"[qemu-wrapper] in: $*\" >> /tmp/qemu_wrapper_args.txt 2>&1\n"
-        "args=()\n"
-        "skip=0\n"
-        "for a in \"$@\"; do\n"
-        "  if [ \"$skip\" = \"1\" ]; then skip=0; continue; fi\n"
-        "  if [ \"$a\" = \"-soundhw\" ]; then skip=1; continue; fi\n"
-        "  args+=(\"$a\")\n"
-        "done\n"
-        "exec \"$(dirname \"$0\")/__REAL__\" \"${args[@]}\"\n"
-    )
-    for name in ("qemu-system-aarch64-headless", "qemu-system-aarch64"):
-        p = os.path.join(qdir, name)
-        real = p + ".real"
-        if not os.path.exists(p) or os.path.exists(real):
-            continue
-        os.rename(p, real)
-        with open(p, "w", encoding="utf-8", newline="\n") as f:
-            f.write(script_tpl.replace("__REAL__", name + ".real"))
-        os.chmod(p, 0o755)
-        print(f"[+] wrapped {name}: 过滤 -soundhw 参数")
 
 def ensure_emulator(existing_emu=None):
     """自动下载 emulator + 系统镜像并创建 AVD（镜像约 1.2GB）。
@@ -436,8 +417,6 @@ def ensure_emulator(existing_emu=None):
                 sys.exit("[!] 系统镜像下载失败，可手动下载解压到 "
                          f"{os.path.dirname(sysimg_dir)}/")
 
-    if not _IS_MAC and not _IS_X86_IMAGE:
-        _strip_virtio_snd_soundhw(sdk_root)
     _create_avd_manual(_AVD_NAME)
     return emu, _AVD_NAME
 
