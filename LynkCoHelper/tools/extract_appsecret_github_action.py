@@ -310,7 +310,7 @@ def _strip_virtio_snd_soundhw(sdk_root):
         return
     script_tpl = (
         "#!/usr/bin/env bash\n"
-        "echo \"[qemu-wrapper] in: $*\" >&2\n"
+        "echo \"[qemu-wrapper] in: $*\" >> /tmp/qemu_wrapper_args.txt 2>&1\n"
         "args=()\n"
         "skip=0\n"
         "for a in \"$@\"; do\n"
