@@ -418,6 +418,9 @@ def cold_start_and_wait(emu, avd):
     # 保存快照被杀（run 33373332280：qemu 启动即走保存流程，20 秒不够
     # 被 SIGKILL）。SLOW_VM 加 -verbose：CI 排障需要完整设备初始化日志
     cmd = [emu, "-avd", avd, "-no-snapshot-load", "-no-snapshot-save"]
+    # 36.6.11+ 拒绝跨架构 TCG 除非显式声明（见 launch log: ANDROID_I_WANT_MY_TCG=yes + -accel off）
+    if sys.platform != "darwin":
+        cmd += ["-accel", "off"]
     if headless:
         cmd += ["-no-window", "-gpu", "swiftshader_indirect",
                 "-no-audio", "-no-boot-anim"]
@@ -430,6 +433,8 @@ def cold_start_and_wait(emu, avd):
     else:
         print(f"[*] 冷启动模拟器 {avd}（-no-snapshot-load，约需 1~2 分钟）...")
     env = os.environ.copy()
+    if sys.platform != "darwin":
+        env["ANDROID_I_WANT_MY_TCG"] = "yes"
     sdk_root = os.path.dirname(os.path.dirname(emu))
     # 必须覆盖而非 setdefault：CI runner（如 GitHub ubuntu-latest）预设了
     # ANDROID_HOME=/usr/local/lib/android/sdk，而 AVD 的 image.sysdir.1 是
