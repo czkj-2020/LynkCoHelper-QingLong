@@ -24,3 +24,4 @@
 - [ ] 登录滑块验证码全自动化：极验人机验证无法自动完成，仍需人工操作一次
 
 详细说明（配置方式、token 获取、AppSecret 自动提取等）见 [`LynkCoHelper/readme.md`](LynkCoHelper/readme.md)。
+
