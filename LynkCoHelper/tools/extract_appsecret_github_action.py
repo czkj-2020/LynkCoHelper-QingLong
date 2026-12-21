@@ -254,6 +254,10 @@ def _create_avd_manual(avd_name):
         f.write("hw.keyboard=yes\n")
         f.write("hw.gpu.enabled=yes\n")
         f.write("hw.gpu.mode=auto\n")
+        # arm64 ranchu 无 PCI 总线：31.3.10 默认会加 -soundhw virtio-snd-pci 导致
+        # "PCI bus not available for virtio-snd-pci" 崩溃，关闭音频输入/输出避开它
+        f.write("hw.audioInput=no\n")
+        f.write("hw.audioOutput=no\n")
         # hw.sdCard=no 仅 arm 镜像需要（规避 b/174481551：谎报 target=27
         # 后启动器重新踩 arm 镜像 sdcard 老 bug）；x86_64 镜像无此问题
         if not _IS_MAC and not _IS_X86_IMAGE:
