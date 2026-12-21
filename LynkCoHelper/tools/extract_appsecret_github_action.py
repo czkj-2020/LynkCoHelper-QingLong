@@ -301,6 +301,35 @@ def _emu_supports_arm64_guests(emu):
     return bool(hits)
 
 
+def _strip_virtio_snd_soundhw(sdk_root):
+    """arm64 ranchu 无 PCI 总线：31.3.10 会无条件给 qemu 传
+    `-soundhw virtio-snd-pci`，导致 "PCI bus not available for virtio-snd-pci"
+    崩溃。这里把 qemu 二进制改名 .real，并用 wrapper 过滤该参数（含其值）。"""
+    qdir = os.path.join(sdk_root, "emulator", "qemu", "linux-x86_64")
+    if not os.path.isdir(qdir):
+        return
+    script_tpl = (
+        "#!/usr/bin/env bash\n"
+        "args=()\n"
+        "skip=0\n"
+        "for a in \"$@\"; do\n"
+        "  if [ \"$skip\" = \"1\" ]; then skip=0; continue; fi\n"
+        "  if [ \"$a\" = \"-soundhw\" ]; then skip=1; continue; fi\n"
+        "  args+=(\"$a\")\n"
+        "done\n"
+        "exec \"$(dirname \"$0\")/__REAL__\" \"${args[@]}\"\n"
+    )
+    for name in ("qemu-system-aarch64-headless", "qemu-system-aarch64"):
+        p = os.path.join(qdir, name)
+        real = p + ".real"
+        if not os.path.exists(p) or os.path.exists(real):
+            continue
+        os.rename(p, real)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(script_tpl.replace("__REAL__", name + ".real"))
+        os.chmod(p, 0o755)
+        print(f"[+] wrapped {name}: 过滤 -soundhw 参数")
+
 def ensure_emulator(existing_emu=None):
     """自动下载 emulator + 系统镜像并创建 AVD（镜像约 1.2GB）。
     返回 (emulator_path, avd_name)。下载前先做硬件加速预检。
@@ -406,6 +435,8 @@ def ensure_emulator(existing_emu=None):
                 sys.exit("[!] 系统镜像下载失败，可手动下载解压到 "
                          f"{os.path.dirname(sysimg_dir)}/")
 
+    if not _IS_MAC and not _IS_X86_IMAGE:
+        _strip_virtio_snd_soundhw(sdk_root)
     _create_avd_manual(_AVD_NAME)
     return emu, _AVD_NAME
 
