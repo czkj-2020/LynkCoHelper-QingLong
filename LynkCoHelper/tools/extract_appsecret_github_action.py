@@ -340,6 +340,8 @@ def ensure_emulator(existing_emu=None):
         if not emu_pkg:
             sys.exit("[!] 无法获取 emulator 包名（repository XML 不可达），"
                      "请手动安装 Android SDK 后重试。")
+        if os.environ.get("LYNKCO_EMU_PKG", "").strip():
+            emu_pkg = os.environ["LYNKCO_EMU_PKG"].strip()
         print(f"[*] 下载 emulator ({emu_pkg}, 约 {_EMU_MB}MB)...")
         if not _download_and_extract(emu_pkg, sdk_root, _EMU_MB):
             sys.exit(f"[!] emulator 下载失败，可手动下载解压到 {sdk_root}/")
